@@ -52,18 +52,21 @@ Bazarr runs as uid 1000 (`abc`), the uid FileBrowser Quantum, NextExplorer, Sona
 
 ## Volume and Data Layout
 
-Two volumes of its own, plus a read-write mount of each file manager the user selects and a read-only mount of each connected and installed app's `public` volume.
+Two volumes of its own, plus a read-write mount of each file manager the user selects, every shared volume granted to it, and a read-only mount of each connected and installed app's `public` volume.
 
-| Volume                | Mount Point         | Purpose                                                                                              |
-| --------------------- | ------------------- | ---------------------------------------------------------------------------------------------------- |
-| `main`                | `/config`           | `config/config.yaml`, `db/bazarr.db`, `log/`, `cache/`, and Bazarr's own scheduled backups `backup/` |
-| `startos`             | not mounted         | `store.json`                                                                                         |
-| `filebrowser` `data`  | `/mnt/filebrowser`  | TV and movie libraries, when FileBrowser Quantum is selected                                         |
-| `nextexplorer` `data` | `/mnt/nextexplorer` | TV and movie libraries, when NextExplorer is selected; one directory per NextExplorer location       |
-| `sonarr` `public`     | `/mnt/sonarr`       | Read-only, while connected; Sonarr's API key, `api-key`                                              |
-| `radarr` `public`     | `/mnt/radarr`       | Read-only, while connected; Radarr's API key, `api-key`                                              |
+| Volume                | Mount Point           | Purpose                                                                                              |
+| --------------------- | --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `main`                | `/config`             | `config/config.yaml`, `db/bazarr.db`, `log/`, `cache/`, and Bazarr's own scheduled backups `backup/` |
+| `startos`             | not mounted           | `store.json`                                                                                         |
+| `filebrowser` `data`  | `/mnt/filebrowser`    | TV and movie libraries, when FileBrowser Quantum is selected                                         |
+| `nextexplorer` `data` | `/mnt/nextexplorer`   | TV and movie libraries, when NextExplorer is selected; one directory per NextExplorer location       |
+| shared volumes        | `/mnt/volumes/<name>` | TV and movie libraries; every shared volume granted to Bazarr, read-write or read-only as granted    |
+| `sonarr` `public`     | `/mnt/sonarr`         | Read-only, while connected; Sonarr's API key, `api-key`                                              |
+| `radarr` `public`     | `/mnt/radarr`         | Read-only, while connected; Radarr's API key, `api-key`                                              |
 
 **The media mount points are a contract with Sonarr, Radarr and Jellyfin.** They mount the same volumes at the same paths, so a file path Sonarr or Radarr reports is the path Bazarr opens: no path mappings are needed. Changing either mount point breaks that.
+
+**Shared volumes follow the same contract by name.** Every shared volume granted to Bazarr is mounted at `/mnt/volumes/<volume name>`, the path Sonarr and Radarr mount it at, with nothing to select in Media Storage. Grants do not pass through a dependency, so Bazarr needs its own access to each volume a library is on, read/write to save subtitles there. A volume that is offline at start (an unplugged drive, an unreachable share) leaves an empty read-only folder in its place and fails the Shared Volumes check; Bazarr runs and cannot reach the media on it. Bazarr records no library paths of its own: when a volume is renamed in StartOS, Sonarr and Radarr move their libraries to the new path and Bazarr picks the new paths up on its next sync.
 
 ## File Models
 
@@ -147,6 +150,7 @@ Three actions, all available whether or not Bazarr is running. Each writes `stor
 - **What it changes:** `mediaSources` in `store.json`, which decides the mounts and which dependencies are declared.
 - **Cost:** a restart.
 - **Repeat safety:** safe. Dropping a file manager unmounts it; subtitles already on it stay on disk.
+- **Shared volumes** are not chosen here. The selection may be left empty once Bazarr has access to a shared volume.
 
 ### Connect Apps
 
@@ -157,17 +161,18 @@ Three actions, all available whether or not Bazarr is running. Each writes `stor
 
 ## Tasks
 
-| Task               | Raised when                 | Severity  | Cleared by         |
-| ------------------ | --------------------------- | --------- | ------------------ |
-| Set Admin Password | No password in `store.json` | critical  | Running the action |
-| Media Storage      | No file manager selected    | critical  | Running the action |
-| Connect Apps       | No app selected             | important | Running the action |
+| Task               | Raised when                                           | Severity  | Cleared by                                      |
+| ------------------ | ----------------------------------------------------- | --------- | ----------------------------------------------- |
+| Set Admin Password | No password in `store.json`                           | critical  | Running the action                              |
+| Media Storage      | No file manager selected and no shared volume granted | critical  | Running the action, or granting a shared volume |
+| Connect Apps       | No app selected                                       | important | Running the action                              |
 
 ## Health Checks
 
-| Check         | Probes                              | Failure means                                 |
-| ------------- | ----------------------------------- | --------------------------------------------- |
-| Web Interface | `GET /api/system/ping` on port 6767 | Bazarr is starting, migrating, or has crashed |
+| Check          | Probes                                                                                 | Failure means                                     |
+| -------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Web Interface  | `GET /api/system/ping` on port 6767                                                    | Bazarr is starting, migrating, or has crashed     |
+| Shared Volumes | Whether each granted shared volume mounted at start; present only while one is granted | A granted volume is offline; the message names it |
 
 `/api/system/ping` answers without authentication. Problems Bazarr finds itself, such as a missing language profile, are on Bazarr's **System → Status** page.
 
@@ -175,13 +180,13 @@ Three actions, all available whether or not Bazarr is running. Each writes `stor
 
 The `startos` and `main` volumes, excluding `log/`, `cache/`, `restore/` and `backup/` (Bazarr's own scheduled database copies, which the StartOS backup already covers). Bazarr is stopped during the backup, so `bazarr.db` is copied quiescent.
 
-The subtitle files themselves live next to the media in FileBrowser Quantum or NextExplorer and are backed up with that service, not this one. A restore brings back Bazarr's database, settings, history, the admin password and the app selections; the next start reconnects Sonarr and Radarr with their live addresses and keys.
+The subtitle files themselves live next to the media in a shared volume, FileBrowser Quantum or NextExplorer and are backed up with it, not with this service. A restore brings back Bazarr's database, settings, history, the admin password and the app selections; the next start reconnects Sonarr and Radarr with their live addresses and keys.
 
 ## Limitations and Differences
 
 1. **Authentication cannot be turned off.** The package applies form login with user `admin` on every start; a different username, password or method set in Bazarr's settings lasts only until the next restart.
 2. **The Sonarr and Radarr connections are managed.** Their address, port, base URL, SSL flag and API key, and whether each is enabled, are reset on every start. Their other settings, such as sync intervals and excluded tags, are yours.
-3. **No local media storage.** Bazarr only sees media in FileBrowser Quantum or NextExplorer, where Sonarr and Radarr keep it.
+3. **No local media storage.** Bazarr only sees media on a shared volume or in FileBrowser Quantum or NextExplorer, where Sonarr and Radarr keep it.
 4. **Plex and Jellyfin integrations are not configured.** Jellyfin finds new subtitles on its scheduled library scan; either integration can be set up by hand in Bazarr's settings.
 
 ---
@@ -201,6 +206,7 @@ dependency_mounts:
   nextexplorer: '/mnt/nextexplorer (read-write)'
   sonarr: '/mnt/sonarr (public, read-only)'
   radarr: '/mnt/radarr (public, read-only)'
+shared_volumes: '/mnt/volumes/<name>, every granted one, read-write or read-only as granted'
 file_models: [store.json, config/config.yaml]
 startos_managed_env_vars: [PUID, PGID, TZ]
 dependencies:
@@ -215,5 +221,5 @@ tasks:
   - { action: set-admin-password, severity: critical }
   - { action: media-storage, severity: critical }
   - { action: connect-apps, severity: important }
-health_checks: [primary]
+health_checks: [primary, shared-volumes]
 ```

@@ -13,6 +13,9 @@ export const adminUsername = 'admin'
 // Shared media paths must match Sonarr, Radarr and Jellyfin.
 export const filebrowserMountpoint = '/mnt/filebrowser'
 export const nextexplorerMountpoint = '/mnt/nextexplorer'
+// Every granted shared volume is mounted here under its name, the path Sonarr
+// and Radarr mount it at and report their files by.
+export const sharedVolumePath = (name: string) => `/mnt/volumes/${name}`
 
 export const arrApps = {
   sonarr: { hostId: sonarrHostId, port: sonarrPort },

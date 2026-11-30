@@ -12,6 +12,7 @@ export const manifest = setupManifest({
     'https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=XHHRWXT9YB7WE&source=url',
   description: { short, long },
   volumes: ['startos', 'main'],
+  sharedVolumes: true,
   images: {
     bazarr: {
       source: { dockerTag: 'lscr.io/linuxserver/bazarr:v1.6.2-ls372' },

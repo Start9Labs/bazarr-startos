@@ -15,7 +15,6 @@ const inputSpec = InputSpec.of({
       nextexplorer: i18n('NextExplorer'),
     },
     default: [],
-    minLength: 1,
   }),
 })
 
@@ -25,7 +24,7 @@ export const mediaStorage = sdk.Action.withInput(
   async () => ({
     name: i18n('Media Storage'),
     description: i18n(
-      'Choose which file managers hold the TV and movie libraries Bazarr adds subtitles to. Each one is mounted read-write at the same path Sonarr and Radarr use, and changing the selection restarts Bazarr.',
+      'Choose which file managers hold the TV and movie libraries Bazarr adds subtitles to. Each one is mounted read-write at the same path Sonarr and Radarr use, and changing the selection restarts Bazarr. Shared volumes are not chosen here: give Bazarr access to one in StartOS and it is mounted at /mnt/volumes/<volume name>.',
     ),
     warning: null,
     allowedStatuses: 'any',
