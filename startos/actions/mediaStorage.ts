@@ -1,6 +1,7 @@
-import { storeJson } from '../fileModels/store.json'
+import { mediaSource, storeJson } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
+import { hasConfiguredMediaStorage, mediaStorageRequiredReason } from '../utils'
 
 const { InputSpec, Value } = sdk
 
@@ -13,7 +14,7 @@ const inputSpec = InputSpec.of({
     values: {
       filebrowser: i18n('FileBrowser Quantum'),
       nextexplorer: i18n('NextExplorer'),
-    },
+    } satisfies Record<(typeof mediaSource.options)[number], string>,
     default: [],
   }),
 })
@@ -34,11 +35,15 @@ export const mediaStorage = sdk.Action.withInput(
 
   inputSpec,
 
-  async ({ effects }) => ({
-    mediaSources:
-      (await storeJson.read((s) => s.mediaSources).const(effects)) ?? [],
+  async () => ({
+    mediaSources: (await storeJson.read((s) => s.mediaSources).once()) ?? [],
   }),
 
-  async ({ effects, input }) =>
-    storeJson.merge(effects, { mediaSources: input.mediaSources }),
+  async ({ effects, input: { mediaSources } }) => {
+    const grants = await sdk.getSharedVolumes(effects).once()
+    if (!hasConfiguredMediaStorage(mediaSources, grants)) {
+      throw new Error(mediaStorageRequiredReason())
+    }
+    await storeJson.merge(effects, { mediaSources })
+  },
 )

@@ -18,7 +18,7 @@
 
 1. Set up Sonarr, Radarr, or both, with their libraries on a shared volume or in FileBrowser Quantum or NextExplorer.
 2. Run **Set Admin Password** and save the username and password it shows.
-3. Run **Media Storage** and choose the same file managers Sonarr and Radarr use. Bazarr sees each one at the same path they do, so no path mappings are needed. If their libraries are on a StartOS shared volume, skip this step: open **System → Shared Volumes** in StartOS and give Bazarr **Read/write** access to the same volume instead.
+3. If you use FileBrowser Quantum or NextExplorer for media, run **Media Storage** and choose the same file managers Sonarr and Radarr use. For libraries on shared volumes, open **System → Shared Volumes** in StartOS and give Bazarr **Read/write** access to each volume the libraries use. No path mappings are needed.
 4. Run **Connect Apps** and choose Sonarr, Radarr, or both.
 5. Start Bazarr, open the Web UI, and sign in.
 6. In Bazarr, go to **Settings → Languages**, add the languages you want, create a language profile, and set it as the default for series and movies.
@@ -29,7 +29,8 @@
 
 - **Reset Admin Password** generates a new password and restarts Bazarr. The old password stops working.
 - **Media Storage** changes which file managers Bazarr can write subtitles to, and restarts Bazarr. Shared volumes are not chosen there: Bazarr sees every volume you give it access to in StartOS at `/mnt/volumes/<volume name>`, the same path Sonarr and Radarr use.
-- Giving, changing, renaming or removing Bazarr's access to a shared volume restarts it. If a volume is offline, Bazarr keeps running and the **Shared Volumes** health check names what is missing.
-- If you rename a shared volume in StartOS, Sonarr and Radarr update their paths when they restart, and Bazarr follows on its next sync.
+- Adding or changing a grant, renaming a granted volume or revoking access restarts Bazarr. If a volume can't mount when Bazarr starts, Bazarr still runs and the **Shared Volumes** health check names the missing volume.
+- After renaming a shared volume, check that Sonarr or Radarr reports the new library paths. Bazarr picks them up on sync. If an unmonitored item keeps its old path, temporarily disable the applicable sync-only-monitored setting in Bazarr and sync again.
+- After restoring a shared volume, give Bazarr access to the restored copy in StartOS.
 - **Connect Apps** changes which of Sonarr and Radarr Bazarr syncs from, and restarts Bazarr. The connections follow those apps automatically; there is nothing to redo when their address or API key changes.
 - Bazarr's login and its Sonarr and Radarr connections are managed by StartOS: changing them in Bazarr's settings is undone on the next restart.

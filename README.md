@@ -66,7 +66,9 @@ Two volumes of its own, plus a read-write mount of each file manager the user se
 
 **The media mount points are a contract with Sonarr, Radarr and Jellyfin.** They mount the same volumes at the same paths, so a file path Sonarr or Radarr reports is the path Bazarr opens: no path mappings are needed. Changing either mount point breaks that.
 
-**Shared volumes follow the same contract by name.** Every shared volume granted to Bazarr is mounted at `/mnt/volumes/<volume name>`, the path Sonarr and Radarr mount it at, with nothing to select in Media Storage. Grants do not pass through a dependency, so Bazarr needs its own access to each volume a library is on, read/write to save subtitles there. A volume that is offline at start (an unplugged drive, an unreachable share) leaves an empty read-only folder in its place and fails the Shared Volumes check; Bazarr runs and cannot reach the media on it. Bazarr records no library paths of its own: when a volume is renamed in StartOS, Sonarr and Radarr move their libraries to the new path and Bazarr picks the new paths up on its next sync.
+**Shared volumes follow the same contract by name.** Every shared volume granted to Bazarr is mounted at `/mnt/volumes/<volume name>`, the path Sonarr and Radarr mount it at, with nothing to select in Media Storage. Grants do not pass through a dependency, so Bazarr needs its own access to each volume a library is on, read/write to save subtitles there. A volume that cannot mount at start leaves an inaccessible read-only placeholder and fails the Shared Volumes check; Bazarr still runs.
+
+Bazarr syncs paths from Sonarr and Radarr rather than rewriting its database on a rename. It picks up new paths as it syncs the affected items. Unmonitored items skipped by Bazarr's sync filters can keep their old paths.
 
 ## File Models
 
@@ -80,7 +82,7 @@ Two models.
 | `store.json` key | Set by             | Notes                                         |
 | ---------------- | ------------------ | --------------------------------------------- |
 | `adminPassword`  | Set Admin Password | Plaintext; hashed into `config.yaml` on start |
-| `mediaSources`   | Media Storage      | `filebrowser`, `nextexplorer`, or both        |
+| `mediaSources`   | Media Storage      | Zero or more of `filebrowser` and `nextexplorer` |
 | `connectedApps`  | Connect Apps       | `sonarr`, `radarr`, or both                   |
 
 `config.yaml` is Bazarr's own file and Bazarr rewrites it whenever settings are saved. The package writes only these keys:
@@ -128,7 +130,7 @@ Bazarr connects out to the subtitle providers you enable, and Sonarr and Radarr 
 
 ## Installation and First-Run Flow
 
-Install seeds `store.json`, turns analytics off in `config.yaml`, and raises three tasks: Set Admin Password and Media Storage (critical), and Connect Apps (important). Bazarr does not start until the critical ones are done.
+Install seeds `store.json` and turns analytics off in `config.yaml`. Bazarr cannot start until the admin password and media storage are configured.
 
 After that: add languages, a language profile and at least one subtitle provider in Bazarr's settings. `instructions.md` walks through it.
 
@@ -164,7 +166,7 @@ Three actions, all available whether or not Bazarr is running. Each writes `stor
 | Task               | Raised when                                           | Severity  | Cleared by                                      |
 | ------------------ | ----------------------------------------------------- | --------- | ----------------------------------------------- |
 | Set Admin Password | No password in `store.json`                           | critical  | Running the action                              |
-| Media Storage      | No file manager selected and no shared volume granted | critical  | Running the action, or granting a shared volume |
+| Media Storage      | No file manager selected and no shared volume granted | critical  | Selecting a file manager or granting a shared volume |
 | Connect Apps       | No app selected                                       | important | Running the action                              |
 
 ## Health Checks
@@ -180,13 +182,13 @@ Three actions, all available whether or not Bazarr is running. Each writes `stor
 
 The `startos` and `main` volumes, excluding `log/`, `cache/`, `restore/` and `backup/` (Bazarr's own scheduled database copies, which the StartOS backup already covers). Bazarr is stopped during the backup, so `bazarr.db` is copied quiescent.
 
-The subtitle files themselves live next to the media in a shared volume, FileBrowser Quantum or NextExplorer and are backed up with it, not with this service. A restore brings back Bazarr's database, settings, history, the admin password and the app selections; the next start reconnects Sonarr and Radarr with their live addresses and keys.
+The subtitle files themselves live next to the media in a shared volume, FileBrowser Quantum or NextExplorer and are backed up with it, not with this service. A restore brings back Bazarr's database, settings, history, the admin password and the app selections; the next start reconnects Sonarr and Radarr with their live addresses and keys. A separately restored shared volume has no grants.
 
 ## Limitations and Differences
 
 1. **Authentication cannot be turned off.** The package applies form login with user `admin` on every start; a different username, password or method set in Bazarr's settings lasts only until the next restart.
 2. **The Sonarr and Radarr connections are managed.** Their address, port, base URL, SSL flag and API key, and whether each is enabled, are reset on every start. Their other settings, such as sync intervals and excluded tags, are yours.
-3. **No local media storage.** Bazarr only sees media on a shared volume or in FileBrowser Quantum or NextExplorer, where Sonarr and Radarr keep it.
+3. **No Bazarr-owned media storage.** Bazarr sees media on shared volumes and in FileBrowser Quantum or NextExplorer.
 4. **Plex and Jellyfin integrations are not configured.** Jellyfin finds new subtitles on its scheduled library scan; either integration can be set up by hand in Bazarr's settings.
 
 ---
