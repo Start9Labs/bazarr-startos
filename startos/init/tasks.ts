@@ -1,9 +1,10 @@
 import { connectApps } from '../actions/connectApps'
 import { mediaStorage } from '../actions/mediaStorage'
 import { setAdminPassword } from '../actions/setAdminPassword'
-import { storeJson } from '../fileModels/store.json'
+import { mediaSource, storeJson } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
+import { hasConfiguredMediaStorage, mediaStorageRequiredReason } from '../utils'
 
 export const tasks = sdk.setupOnInit(async (effects) => {
   const store = await storeJson.read().const(effects)
@@ -12,9 +13,18 @@ export const tasks = sdk.setupOnInit(async (effects) => {
       reason: i18n('Set the admin password before signing in'),
     })
   }
-  if (!store?.mediaSources.length) {
+  const grants = await sdk.getSharedVolumes(effects).const()
+  if (hasConfiguredMediaStorage(store?.mediaSources, grants)) {
+    await sdk.action.clearTask(effects, `${sdk.manifest.id}:${mediaStorage.id}`)
+  } else {
     await sdk.action.createOwnTask(effects, mediaStorage, 'critical', {
-      reason: i18n('Choose the storage that holds your TV and movie libraries'),
+      reason: mediaStorageRequiredReason(),
+      when: { condition: 'input-not-matches', once: true },
+      input: {
+        kind: 'partial',
+        accept: mediaSource.options.map((id) => ({ mediaSources: [id] })),
+        set: {},
+      },
     })
   }
   if (!store?.connectedApps.length) {

@@ -15,6 +15,7 @@ import {
   filebrowserMountpoint,
   nextexplorerMountpoint,
   publicMountpoint,
+  sharedVolumePath,
   uiPort,
 } from './utils'
 
@@ -103,6 +104,19 @@ export const main = sdk.setupMain(async ({ effects }) => {
     'bazarr-sub',
   )
 
+  // Every granted shared volume is mounted under its name. Granting, revoking,
+  // renaming or changing one re-runs main.
+  const granted = await sdk.getSharedVolumes(effects).const()
+  const unavailable: string[] = []
+  for (const { id, name, readonly } of granted) {
+    const outcome = await subcontainer.tryMountSharedVolume({
+      id,
+      mountpoint: sharedVolumePath(name),
+      readonly,
+    })
+    if (outcome.kind === 'unavailable') unavailable.push(name)
+  }
+
   const arrSettings = async (id: ArrId) => {
     const address = addresses[id]
     if (!address) return null
@@ -140,25 +154,52 @@ export const main = sdk.setupMain(async ({ effects }) => {
     },
   })
 
-  return sdk.Daemons.of(effects).addDaemon('primary', {
-    subcontainer,
-    exec: {
-      command: sdk.useEntrypoint(),
-      runAsInit: true,
-      env: { PUID: '1000', PGID: '1000', TZ: 'Etc/UTC' },
-    },
-    ready: {
-      display: i18n('Web Interface'),
-      fn: () =>
-        sdk.healthCheck.checkWebUrl(
-          effects,
-          `http://127.0.0.1:${uiPort}/api/system/ping`,
-          {
-            successMessage: i18n('The web interface is ready'),
-            errorMessage: i18n('The web interface is not ready'),
-          },
-        ),
-    },
-    requires: [],
-  })
+  return sdk.Daemons.of(effects)
+    .addDaemon('primary', {
+      subcontainer,
+      exec: {
+        command: sdk.useEntrypoint(),
+        runAsInit: true,
+        env: { PUID: '1000', PGID: '1000', TZ: 'Etc/UTC' },
+      },
+      ready: {
+        display: i18n('Web Interface'),
+        fn: () =>
+          sdk.healthCheck.checkWebUrl(
+            effects,
+            `http://127.0.0.1:${uiPort}/api/system/ping`,
+            {
+              successMessage: i18n('The web interface is ready'),
+              errorMessage: i18n('The web interface is not ready'),
+            },
+          ),
+      },
+      requires: [],
+    })
+    .addHealthCheck('shared-volumes', () =>
+      granted.length
+        ? {
+            ready: {
+              display: i18n('Shared Volumes'),
+              gracePeriod: 0,
+              trigger: sdk.trigger.onceTrigger,
+              fn: () =>
+                unavailable.length
+                  ? {
+                      result: 'failure' as const,
+                      message: i18n('Not available: ${names}', {
+                        names: unavailable.join(', '),
+                      }),
+                    }
+                  : {
+                      result: 'success' as const,
+                      message: i18n('Available under /mnt/volumes: ${names}', {
+                        names: granted.map((v) => v.name).join(', '),
+                      }),
+                    },
+            },
+            requires: [],
+          }
+        : null,
+    )
 })
